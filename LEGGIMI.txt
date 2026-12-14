@@ -1,0 +1,8 @@
+Allenamenti – versione da installare sull'iPhone
+
+1. Metti questi file in una cartella servita in HTTPS (es. un repository GitHub con GitHub Pages attivo).
+2. Apri l'indirizzo con Safari sull'iPhone, una volta, con la rete.
+3. Condividi > Aggiungi alla schermata Home.
+Da lì in poi l'app si apre anche senza connessione. I dati restano sull'iPhone:
+usa Storico > Backup per copiarli o spostarli.
+Per aggiornare l'app: sostituisci index.html e cambia il numero in sw.js (allenamenti-v2 -> v3).
