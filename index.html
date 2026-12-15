@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Allenamenti">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#14161a">
-<meta name="claude:search" content="Diario di allenamento in palestra basato su una scheda modificabile a più giorni: si aggiungono, tolgono e riordinano esercizi e giorni. Per ogni esercizio si segnano peso e ripetizioni di ogni serie, si spunta la serie e parte il timer di recupero; ogni esercizio ha un'icona o la foto della macchina e le regolazioni; si vedono i valori dell'ultima volta, lo storico delle sedute e i progressi dei carichi. Simile a un workout log o gym tracker da usare sul telefono.">
+<meta name="claude:search" content="Diario di allenamento in palestra basato su una scheda modificabile a più giorni: si aggiungono, tolgono e riordinano esercizi e giorni. Per ogni esercizio si segnano peso e ripetizioni di ogni serie, si spunta la serie e parte il timer di recupero; ogni esercizio ha un'icona o la foto della macchina e le regolazioni; si vedono i valori dell'ultima volta; una sezione Corpo registra peso, valori BIA e circonferenze con un grafico, lo storico delle sedute e i progressi dei carichi. Simile a un workout log o gym tracker da usare sul telefono.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -42,7 +42,7 @@ header h1{font-size:clamp(34px,8vw,48px)}
 .wk span.p{background:#6b7079}.wk span.c{background:var(--acc)}
 .wkl{display:flex;justify-content:space-between;font-size:13px;color:#b9bec5;margin-top:6px}
 nav{display:flex;gap:4px;margin-top:16px}
-nav button{flex:1;background:transparent;color:#b9bec5;border-radius:10px 10px 0 0;font-weight:600}
+nav button{flex:1;padding:0 6px;background:transparent;color:#b9bec5;border-radius:10px 10px 0 0;font-weight:600}
 nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
 </style>
 <header>
@@ -60,6 +60,7 @@ nav button[aria-selected=true]{background:var(--bg);color:var(--ink)}
       <button role="tab" id="t-train" aria-selected="true" data-view="train">Allenati</button>
       <button role="tab" id="t-hist" aria-selected="false" data-view="hist">Storico</button>
       <button role="tab" id="t-prog" aria-selected="false" data-view="prog">Progressi</button>
+      <button role="tab" id="t-body" aria-selected="false" data-view="body">Corpo</button>
     </nav>
   </div>
 </header>
@@ -126,6 +127,15 @@ main{padding-top:18px}
 .mach{font-size:14px;margin:2px 0 2px;font-weight:600}
 .mach::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;background:var(--acc);margin-right:6px;vertical-align:1px}
 .edph{display:flex;gap:10px;align-items:center}.edph .note{margin:0}
+form.card{margin-bottom:6px}
+.lblh{font:700 14px Inter,sans-serif;margin-top:6px}
+.bch{width:100%;height:180px;display:block;margin-top:10px}
+.bln{fill:none;stroke:var(--acc);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.bdt{fill:var(--bg);stroke:var(--acc);stroke-width:2.5}
+.bl{font:700 15px Inter,sans-serif;fill:var(--ink)}.bd{font:12px Inter,sans-serif;fill:var(--mut)}
+.bhh{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.bhh b{font:700 20px "Barlow Condensed",sans-serif}
+.bv{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:var(--mut);margin-top:4px}.bv b{color:var(--ink)}
 #ov{position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:9;display:grid;place-items:center;padding:20px}
 #ov[hidden]{display:none}
 #ov figure{margin:0;max-width:640px;width:100%;color:#f4f4f1}
@@ -200,7 +210,7 @@ const DEF={meta:{trainer:'Isaia',gym:'Gymnasium club',start:'2026-12-07',end:'20
   {id:'dietro',n:'Distensioni dietro la testa (manubrio)',s:3,r:'12',rest:'1:15/1:30',note:'Panca a 70–90°, poi resta appoggiato per i curl',ss:{id:'curlsed',n:'Curl seduto',r:'10'}},
   {id:'legext',n:'Leg extension',s:3,r:'12',rest:'1:15'},
   {id:'legcurl',n:'Leg curl',s:3,r:'12',rest:'1:00'}]}]};
-const LK='gym.sessions.v1',PK='gym.plan.v1',HK='gym.photos.v1';
+const LK='gym.sessions.v1',PK='gym.plan.v1',HK='gym.photos.v1',BK='gym.body.v1';
 const $=s=>document.querySelector(s);
 const clone=o=>JSON.parse(JSON.stringify(o));
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -217,6 +227,7 @@ const uid=()=>'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 let S=[],PL=null;
 try{S=JSON.parse(localStorage.getItem(LK)||'[]')}catch(e){S=[]}
 try{PL=JSON.parse(localStorage.getItem(PK)||'null')}catch(e){PL=null}
+let BD=[];try{BD=JSON.parse(localStorage.getItem(BK)||'[]')||[]}catch(e){BD=[]}
 let PH={};try{PH=JSON.parse(localStorage.getItem(HK)||'{}')||{}}catch(e){PH={}}
 if(!PL||!Array.isArray(PL.days)||!PL.days.length)PL=Object.assign(clone(DEF),{upd:0});
 let view='train',DB=null,P=null,cur=null,preview=null,selDay=null,justDone=null,confirmDel=null,edit=false;
@@ -271,6 +282,11 @@ const okImg=v=>typeof v==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z
 function thumb(id,name){const p=PH[id];
   return `<button class="th" data-ph="${esc(id)}" data-pn="${esc(name)}" aria-label="${p&&okImg(p.img)?'Foto di ':'Aggiungi una foto per '}${esc(name)}">${p&&okImg(p.img)?`<img src="${p.img}" alt="">`:ICON[kind(name)]+'<span>+ foto</span>'}</button>`}
 function savePhotos(id){try{localStorage.setItem(HK,JSON.stringify(PH))}catch(e){}q.add('ph:'+id);clearTimeout(qt);qt=setTimeout(flush,700)}
+const BF=[{k:'peso',n:'Peso',u:'kg',g:0},{k:'grasso',n:'Massa grassa',u:'%',g:0},{k:'muscolo',n:'Massa muscolare',u:'kg',g:0},{k:'acqua',n:'Acqua corporea',u:'%',g:0},
+ {k:'vita',n:'Vita',u:'cm',g:1},{k:'fianchi',n:'Fianchi',u:'cm',g:1},{k:'petto',n:'Petto',u:'cm',g:1},{k:'braccio',n:'Braccio',u:'cm',g:1},{k:'coscia',n:'Coscia',u:'cm',g:1}];
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const bSorted=()=>BD.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.upd||0)-(b.upd||0));
+function saveBody(id){try{localStorage.setItem(BK,JSON.stringify(BD))}catch(e){}q.add('b:'+id);clearTimeout(qt);qt=setTimeout(flush,700)}
 /* ---------- storage ---------- */
 let q=new Set(),qt=null,busy=Promise.resolve();
 function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}}
@@ -282,7 +298,10 @@ function flush(){
   const ids=[...q];q.clear();
   for(const id of ids){
     let data;
-    if(id.startsWith('ph:')){const k=id.slice(3),p=PH[k];
+    if(id.startsWith('b:')){const k=id.slice(2),b=BD.find(x=>x.id===k);
+      if(!b){busy=busy.then(()=>DB.doc(P+'/b_'+k).delete()).catch(()=>{});continue}
+      data=Object.assign(clone(b),{id:'b_'+k,bid:k,kind:'body'})}
+    else if(id.startsWith('ph:')){const k=id.slice(3),p=PH[k];
       if(!p||!p.img){busy=busy.then(()=>DB.doc(P+'/ph_'+k).delete()).catch(()=>{});continue}
       data={id:'ph_'+k,kind:'photo',ex:k,img:p.img,upd:p.upd}}
     else if(id==='plan')data={id:'plan',kind:'plan',plan:clone(PL),upd:PL.upd};
@@ -398,7 +417,7 @@ function hist(){
       return `<p><b>${esc(e.n)}${e.ss?' + '+esc(e.ss.n):''}</b>${t}${e.bw?' rip.':''}</p>`}).join('');
     return `<details class="hs"><summary><b>${esc(dayName(s))}</b><span class="v">${kgf(st.vol)} kg</span><span>${dLabel(s.start)} · ${st.min} min · ${st.sets} serie</span><span></span></summary>
     <div class="body">${det||'<p>Nessuna serie segnata.</p>'}<button class="ghost" data-del="${esc(s.id)}">${confirmDel===s.id?'Sicuro? Tocca per eliminare':'Elimina'}</button></div></details>`}).join('');
-  h+=`<div class="sec">Backup</div><div class="card"><div class="note" style="margin:0 0 8px">Copia sedute e scheda come testo, o incolla un backup per ripristinarlo (anche per passare i dati tra la versione online e quella installata sull'iPhone).</div>
+  h+=`<div class="sec">Backup</div><div class="card"><div class="note" style="margin:0 0 8px">Copia sedute, scheda, foto e misure come testo, o incolla un backup per ripristinarlo (anche per passare i dati tra la versione online e quella installata sull'iPhone).</div>
    <textarea id="bk" aria-label="Backup" placeholder="Incolla qui un backup…"></textarea>
    <div class="tools"><button data-act="copy">Copia backup</button><button data-act="import">Importa</button><span class="note" id="bkm"></span></div></div>`;
   $('#main').innerHTML=h;
@@ -430,7 +449,54 @@ function prog(){
   $('#main').innerHTML=h;
 }
 
-function render(){head();({train,hist,prog})[view]();document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.view===view))}
+/* ---------- body ---------- */
+let bEdit=null,bMet='peso',bro=null;
+function body(){
+  const L=bSorted(),e=bEdit?BD.find(x=>x.id===bEdit):null,v=k=>e?(e[k]??''):'';
+  const last=L[L.length-1];
+  let h='';
+  const withW=L.filter(x=>num(x.peso));
+  if(withW.length){const a=withW[0],b=withW[withW.length-1],d=num(b.peso)-num(a.peso);
+    h+=`<div class="card"><div class="meta" style="margin:0">Peso attuale · ${esc(new Date(b.date+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'long'}))}</div>
+    <p class="trend" style="margin:0">${kgf(num(b.peso))} kg <small>${withW.length>1?(d>0?'+':'')+kgf(d)+' kg dal '+esc(new Date(a.date+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'})):'prima misurazione'}</small></p></div>`}
+  const mets=BF.filter(f=>L.some(x=>num(x[f.k])));
+  if(mets.length){if(!mets.some(f=>f.k===bMet))bMet=mets[0].k;
+    h+=`<div class="card"><label for="bm" class="meta" style="display:block;margin:0 0 6px">Andamento</label><select id="bm">${mets.map(f=>`<option value="${f.k}"${f.k===bMet?' selected':''}>${f.n} (${f.u})</option>`).join('')}</select>
+    <svg id="bch" class="bch" role="img" aria-label="Grafico andamento"></svg></div>`}
+  h+=`<div class="sec">${e?'Modifica misurazione':'Nuova misurazione'}</div><form class="card" id="bf"><div class="ed">
+    <label class="w3">Data<input type="date" name="date" value="${esc(e?e.date:today())}" required></label><div class="w3"></div>
+    <div class="w6 lblh">Bilancia e BIA</div>
+    ${BF.filter(f=>!f.g).map(f=>`<label class="w3">${f.n} (${f.u})<input name="${f.k}" inputmode="decimal" value="${esc(v(f.k))}" placeholder="${last&&last[f.k]?esc(last[f.k]):''}"></label>`).join('')}
+    <div class="w6 lblh">Circonferenze</div>
+    ${BF.filter(f=>f.g).map(f=>`<label class="w2">${f.n} (${f.u})<input name="${f.k}" inputmode="decimal" value="${esc(v(f.k))}" placeholder="${last&&last[f.k]?esc(last[f.k]):''}"></label>`).join('')}
+    <label class="w6">Nota<input name="note" value="${esc(v('note'))}" placeholder="es. misurata a digiuno, BIA in palestra"></label>
+  </div><button class="big" type="submit">${e?'Salva modifiche':'Salva misurazione'}</button>${e?'<button type="button" class="ghost" data-b="cancel">Annulla</button>':''}</form>
+  <p class="note">I segnaposto grigi sono i valori dell'ultima volta. Compila solo quello che hai misurato.</p>`;
+  h+=`<div class="sec">Storico misure</div>`+(L.length?L.slice().reverse().map(x=>{
+    const vals=BF.filter(f=>x[f.k]!==undefined&&x[f.k]!=='').map(f=>`<span>${f.n} <b>${esc(x[f.k])} ${f.u}</b></span>`).join('');
+    return `<div class="card bh"><div class="bhh"><b>${esc(new Date(x.date+'T12:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short',year:'numeric'}))}</b>
+    <span><button class="ghost" data-b="edit" data-id="${esc(x.id)}">Modifica</button><button class="ghost" data-b="del" data-id="${esc(x.id)}">${confirmDel==='b'+x.id?'Sicuro?':'Elimina'}</button></span></div>
+    <div class="bv">${vals}</div>${x.note?`<div class="note">${esc(x.note)}</div>`:''}</div>`}).join(''):`<p class="empty">Ancora nessuna misurazione.</p>`);
+  $('#main').innerHTML=h;
+  const svg=$('#bch');if(svg){if(bro)bro.disconnect();bro=new ResizeObserver(drawB);bro.observe(svg)}
+}
+function drawB(){
+  const svg=$('#bch');if(!svg)return;const f=BF.find(x=>x.k===bMet);
+  const pts=bSorted().filter(x=>num(x[bMet])).map(x=>({d:x.date,v:num(x[bMet])}));
+  const W=svg.clientWidth||300,H=180,pl=8,pr=8,pt=26,pb=26;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+  if(!pts.length){svg.innerHTML='';return}
+  let lo=Math.min(...pts.map(p=>p.v)),hi=Math.max(...pts.map(p=>p.v));if(hi-lo<1){lo-=.5;hi+=.5}const pad=(hi-lo)*.15;lo-=pad;hi+=pad;
+  const t0=+new Date(pts[0].d),t1=+new Date(pts[pts.length-1].d),span=Math.max(1,t1-t0);
+  const X=p=>pts.length===1?W/2:pl+(+new Date(p.d)-t0)/span*(W-pl-pr),Y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
+  const line=pts.map((p,i)=>(i?'L':'M')+X(p).toFixed(1)+' '+Y(p.v).toFixed(1)).join(' ');
+  const lab=(p,anc)=>`<text x="${X(p).toFixed(1)}" y="${(Y(p.v)-10).toFixed(1)}" text-anchor="${anc}" class="bl">${kgf(p.v)} ${f.u}</text>`;
+  const dl=(p,anc)=>`<text x="${X(p).toFixed(1)}" y="${H-6}" text-anchor="${anc}" class="bd">${new Date(p.d+'T12:00').toLocaleDateString('it-IT',{day:'numeric',month:'short'})}</text>`;
+  const a=pts[0],b=pts[pts.length-1];
+  svg.innerHTML=`<path d="${line}" class="bln"/>`+pts.map(p=>`<circle cx="${X(p).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4" class="bdt"/>`).join('')+
+    (pts.length>1?lab(a,'start')+lab(b,'end')+dl(a,'start')+dl(b,'end'):lab(a,'middle')+dl(a,'middle'));
+}
+
+function render(){head();({train,hist,prog,body})[view]();document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.view===view))}
 
 /* ---------- timer ---------- */
 const T={end:0,dur:0,iv:null,go:null};let ac=null;
@@ -448,12 +514,19 @@ $('#timer').addEventListener('click',ev=>{const b=ev.target.closest('[data-tm]')
   if(v==='x'){clearInterval(T.iv);$('#timer').className='';return}
   T.end+=num(v)*1000;T.dur=Math.max(T.dur+num(v),1);if(!$('#timer').classList.contains('go'))drawT()});
 const M=$('#main');
+M.addEventListener('submit',ev=>{if(ev.target.id!=='bf')return;ev.preventDefault();
+  const fd=new FormData(ev.target),x=bEdit?BD.find(z=>z.id===bEdit):null,o=x||{id:'m'+Date.now().toString(36)};
+  o.date=fd.get('date')||today();o.note=String(fd.get('note')||'').trim();
+  for(const f of BF){const val=String(fd.get(f.k)||'').trim().replace('.',',');if(val&&num(val))o[f.k]=val;else delete o[f.k]}
+  if(!BF.some(f=>o[f.k])&&!o.note)return;
+  o.upd=Date.now();if(!x)BD.push(o);saveBody(o.id);bEdit=null;body();scrollTo(0,0)});
 M.addEventListener('input',ev=>{const t=ev.target;
   if(t.dataset.f){const fresh=activate();cur.ex[t.dataset.e][+t.dataset.i][t.dataset.f]=t.value.trim();persist(cur);if(fresh)refreshLive()}
 });
 M.addEventListener('change',ev=>{const t=ev.target;
   if(t.dataset.w){const fresh=activate();cur.warm[t.dataset.w]=t.checked;persist(cur);if(fresh)render()}
   if(t.id==='pe'){progEx=t.value;prog()}
+  if(t.id==='bm'){bMet=t.value;drawB()}
   if(t.dataset.pe!==undefined)planField(t);
 });
 function planField(t){
@@ -490,6 +563,10 @@ function refreshLive(){const days=M.querySelector('.days');if(!days)return;
   const db=M.querySelector('.done-box');if(db)db.remove();
 }
 M.addEventListener('click',ev=>{
+  const bb=ev.target.closest('[data-b]');if(bb){const k=bb.dataset.b,id=bb.dataset.id;
+    if(k==='cancel'){bEdit=null;body();return}
+    if(k==='edit'){bEdit=id;confirmDel=null;body();$('#bf').scrollIntoView({block:'start'});return}
+    if(k==='del'){if(confirmDel!=='b'+id){confirmDel='b'+id;bb.textContent='Sicuro?';return}confirmDel=null;BD=BD.filter(z=>z.id!==id);saveBody(id);if(bEdit===id)bEdit=null;body();return}}
   const th=ev.target.closest('[data-ph]');if(th){phId=th.dataset.ph;phName=th.dataset.pn;if(PH[phId]&&okImg(PH[phId].img))openOv();else $('#fi').click();return}
   const pa=ev.target.closest('[data-pa]');if(pa){planAct(pa.dataset.pa,pa.dataset.x);return}
   const tk=ev.target.closest('[data-tick]');
@@ -508,12 +585,13 @@ M.addEventListener('click',ev=>{
   const a=ev.target.closest('[data-act]');if(a){const k=a.dataset.act;
     if(k==='finish'){cur.status='done';cur.end=Date.now();persist(cur);justDone=cur;cur=null;preview=null;selDay=nextDay();clearInterval(T.iv);$('#timer').className='';render();scrollTo(0,0)}
     if(k==='discard'){if(confirmDel!=='cur'){confirmDel='cur';a.textContent='Sicuro? Tocca per eliminare';return}confirmDel=null;remove(cur.id);cur=null;preview=null;render()}
-    if(k==='copy'){const txt=JSON.stringify({plan:PL,sessions:S,photos:PH});navigator.clipboard.writeText(txt).then(()=>$('#bkm').textContent='Copiato.',()=>{$('#bk').value=txt;$('#bk').select();$('#bkm').textContent='Selezionato: copialo a mano.'})}
+    if(k==='copy'){const txt=JSON.stringify({plan:PL,sessions:S,photos:PH,body:BD});navigator.clipboard.writeText(txt).then(()=>$('#bkm').textContent='Copiato.',()=>{$('#bk').value=txt;$('#bk').select();$('#bkm').textContent='Selezionato: copialo a mano.'})}
     if(k==='import'){try{let v=JSON.parse($('#bk').value),arr=Array.isArray(v)?v:v.sessions;if(!Array.isArray(arr))throw 0;let n=0;
       for(const x of arr){if(!x||!x.id||!x.day||!x.ex)continue;const o=S.find(s=>s.id===x.id);if(o)S.splice(S.indexOf(o),1);x.status=x.status==='open'?'done':x.status;persist(x);n++}
       if(v.plan&&Array.isArray(v.plan.days)&&v.plan.days.length){PL=v.plan;savePlan()}
+      if(Array.isArray(v.body))for(const b of v.body){if(!b||!b.id||!/^\d{4}-\d{2}-\d{2}$/.test(b.date||''))continue;const o=BD.find(z=>z.id===b.id);if(o)BD.splice(BD.indexOf(o),1);b.upd=Date.now();BD.push(b);saveBody(b.id)}
       if(v.photos&&typeof v.photos==='object')for(const k in v.photos){const p=v.photos[k];if(p&&okImg(p.img)){PH[k]={img:p.img,upd:Date.now()};savePhotos(k)}}
-      head();hist();$('#bkm').textContent=n+' sedute importate'+(v.plan?' e scheda aggiornata.':'.')}catch(e){$('#bkm').textContent='Testo non valido.'}}
+      head();hist();$('#bkm').textContent=n+' sedute'+(Array.isArray(v.body)?', '+v.body.length+' misure':'')+' importate'+(v.plan?' e scheda aggiornata.':'.')}catch(e){$('#bkm').textContent='Testo non valido.'}}
     return}
   const del=ev.target.closest('[data-del]');if(del){const id=del.dataset.del;if(confirmDel!==id){confirmDel=id;del.textContent='Sicuro? Tocca per eliminare';return}confirmDel=null;remove(id);render()}
 });
@@ -555,6 +633,9 @@ setInterval(()=>{if(view==='train'&&cur&&!edit){const l=M.querySelector('.live s
     const id=await u.id();P='data/users/'+id;
     const snap=await db.collection(P).get();clearTimeout(to);
     for(const d of snap.docs){const x=d.data();if(!x||!x.id)continue;
+      if(x.kind==='body'){const k=x.bid;if(!k||!/^\d{4}-\d{2}-\d{2}$/.test(x.date||''))continue;const l=BD.find(z=>z.id===k);
+        if(!l||(x.upd||0)>(l.upd||0)){const c=clone(x);delete c.kind;delete c.bid;c.id=k;if(l)BD.splice(BD.indexOf(l),1,c);else BD.push(c)}
+        try{localStorage.setItem(BK,JSON.stringify(BD))}catch(e){}continue}
       if(x.kind==='photo'){if(x.ex&&okImg(x.img)&&(x.upd||0)>((PH[x.ex]||{}).upd||0)){PH[x.ex]={img:x.img,upd:x.upd};try{localStorage.setItem(HK,JSON.stringify(PH))}catch(e){}}continue}
       if(x.kind==='plan'){if(x.plan&&Array.isArray(x.plan.days)&&x.plan.days.length&&(x.upd||0)>(PL.upd||0)){PL=clone(x.plan);PL.upd=x.upd;try{localStorage.setItem(PK,JSON.stringify(PL))}catch(e){}}continue}
       if(!x.day)continue;const l=S.find(s=>s.id===x.id);
