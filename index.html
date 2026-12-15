@@ -176,6 +176,12 @@ textarea{min-height:120px;padding:10px;font-size:14px}
 #tl .pb i{display:block;height:100%;background:var(--acc);width:0}
 #timer button{background:#2e3238;color:#f4f4f1;padding:0 12px;font-weight:600}
 #timer.go{background:var(--acc)}#timer.go #tl{color:#fff}
+body.kb #timer{top:calc(env(safe-area-inset-top) + 6px);bottom:auto;left:auto;right:10px;padding:4px 4px 4px 14px;border-radius:999px;transition:none;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+body.kb #timer:not(.on){display:none}
+body.kb #timer .in{gap:8px}
+body.kb #tt{font-size:26px;min-width:0}
+body.kb #tl,body.kb #timer [data-tm="-15"],body.kb #timer [data-tm="15"]{display:none}
+body.kb #timer button{min-height:36px;border-radius:999px}
 </style>
 <div id="ov" hidden role="dialog" aria-modal="true" aria-labelledby="ovt"><figure><img id="ovi" alt=""><figcaption id="ovt"></figcaption>
 <div class="tools"><button data-ov="x" id="ovx">Chiudi</button><button data-ov="chg">Cambia foto</button><button data-ov="del">Rimuovi</button></div></figure></div>
@@ -620,6 +626,15 @@ $('#fi').addEventListener('change',async ev=>{
     PH[phId]={img:c.toDataURL('image/jpeg',.72),upd:Date.now()};savePhotos(phId);rerender();
   }catch(e){}
 });
+
+
+/* ---------- keyboard: compact timer ---------- */
+const TM=$('#timer'),VV=window.visualViewport;
+const isTxt=el=>el&&((el.tagName==='INPUT'&&!/^(checkbox|radio|file|date)$/.test(el.type))||el.tagName==='TEXTAREA');
+function kbPos(){if(document.body.classList.contains('kb')&&VV)TM.style.transform='translateY('+Math.max(0,VV.offsetTop)+'px)';else TM.style.transform=''}
+document.addEventListener('focusin',ev=>{if(isTxt(ev.target)){document.body.classList.add('kb');kbPos()}});
+document.addEventListener('focusout',()=>setTimeout(()=>{if(!isTxt(document.activeElement)){document.body.classList.remove('kb');kbPos()}},60));
+if(VV){VV.addEventListener('resize',kbPos);VV.addEventListener('scroll',kbPos)}
 
 /* ---------- boot ---------- */
 cur=S.find(s=>s.status==='open')||null;selDay=cur?cur.day:nextDay();render();
