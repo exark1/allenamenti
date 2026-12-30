@@ -134,6 +134,10 @@ main.wrap{padding-top:18px}
 @media(max-width:460px){.fxc{grid-template-columns:minmax(0,1fr) auto}.fxc input{grid-column:1/-1}}
 .fxdel{min-height:0;padding:0;font-size:14px;color:var(--acc)}
 form.card{margin-bottom:6px}
+.up{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:var(--accs);border-radius:10px;padding:6px 6px 6px 12px;margin-bottom:10px;font-size:14px}
+.up button,.bkgo{background:var(--ink);color:var(--bg);font-weight:600}
+.card .tools button:not(.bkgo){background:var(--bg);border:1.5px solid var(--line);font-weight:600}
+.card details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline}
 .lblh{font:700 14px Inter,sans-serif;margin-top:6px}
 .bch{width:100%;height:180px;display:block;margin-top:10px}
 .bln{fill:none;stroke:var(--acc);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
@@ -192,6 +196,7 @@ body.kb #timer button{min-height:36px;border-radius:999px}
 <div id="ov" hidden role="dialog" aria-modal="true" aria-labelledby="ovt"><figure><img id="ovi" alt=""><figcaption id="ovt"></figcaption>
 <div class="tools"><button data-ov="x" id="ovx">Chiudi</button><button data-ov="chg">Cambia foto</button><button data-ov="del">Rimuovi</button></div></figure></div>
 <input type="file" id="fi" accept="image/*" hidden>
+<input type="file" id="bf2" accept=".json,application/json,text/plain" hidden>
 <div id="timer" aria-live="polite"><div class="in">
   <div id="tt">0:00</div>
   <div id="tl"><span id="tlt">Recupero</span><div class="pb"><i id="tpb"></i></div></div>
@@ -381,6 +386,26 @@ function setRow(e,i,r){
   else mid=`<div class="pair">${fld(e.id,i,'kg',r.kg,'kg','')}${fld(e.id,i,'r',r.r,'rip',t1)}</div>`;
   return `<div class="set${r.d?' d':''}" id="r-${esc(e.id)}-${i}"><div class="n">${i+1}</div>${mid}<button class="tick" data-tick="${esc(e.id)}" data-i="${i}" aria-pressed="${r.d}" aria-label="${e.cardio?'Fatto':'Serie '+(i+1)+' fatta'}">${TICK}</button></div>`;
 }
+// Two complete sessions in a row at the same weight: offer the next step. Not for legs, cardio or bodyweight.
+const NOUP=/\bleg\b|gamb|polpacc|squat|affond|calf|stacc|pressa|glut|\bhip\b|abduct|adduct|cavigli/i;
+function ups(e){
+  if(e.cardio||e.bw)return [];
+  const n=Math.max(1,+e.s||1),L=doneS().filter(s=>(s.ex[e.id]||[]).some(r=>r.d)).slice(0,2),out=[];
+  if(L.length<2||Date.now()-L[0].start>21*864e5)return out;
+  const one=(name,f,rf,t)=>{
+    if(NOUP.test(name)||!t)return;
+    const w=L.map(s=>{const rows=s.ex[e.id].slice(0,n);return rows.length===n&&rows.every(r=>r.d&&num(r[f])>0&&num(r[rf])>=t)?rows.map(r=>num(r[f])):null});
+    if(!w[0]||!w[1]||w[0].join()!==w[1].join())return;
+    const step=kind(name)==='db'?1:2.5;out.push({f,name,from:Math.max(...w[0]),to:Math.max(...w[0])+step,rows:w[0].map(x=>x+step)});
+  };
+  one(e.n,'kg','r',num(tgt(e.r)));if(e.ss)one(e.ss.n,'kg2','r2',num(tgt(e.ss.r)));
+  return out;
+}
+function upBox(e,s){
+  return ups(e).map(u=>{const left=s.ex[e.id].slice(0,u.rows.length).map((r,i)=>[r,i]).filter(([r])=>!r.d);
+    if(!left.length||left.every(([r,i])=>num(r[u.f])>=u.rows[i]))return '';
+    return `<div class="up"><span>${e.ss?esc(u.name)+': ':''}due sedute complete a ${kgf(u.from)} kg</span><button data-up="${esc(e.id)}" data-uf="${u.f}">Prova ${kgf(u.to)} kg</button></div>`}).join('');
+}
 function exCard(e,s){
   ensure(s,e);
   const rows=s.ex[e.id].slice(0,Math.max(1,+e.s||1)),dn=rows.filter(r=>r.d).length,[a,b]=restOf(e);
@@ -389,7 +414,7 @@ function exCard(e,s){
   const del=s.day===FREE?` · <button class="ghost fxdel" data-fxdel="${esc(e.id)}">${confirmDel==='fx'+e.id?'Sicuro?':'Togli'}</button>`:'';
   return `<section class="card"><div class="hd"><div class="ths">${thumb(e.id,e.n)}${e.ss?thumb(e.ss.id,e.ss.n||'secondo esercizio'):''}</div><div><h3>${esc(e.n)}${e.ss?` <span style="color:var(--acc)">+</span> ${esc(e.ss.n)} <span class="tag">Superserie</span>`:''}<span class="cnt${dn===rows.length?' full':''}" id="n-${esc(e.id)}">${dn}/${rows.length}</span></h3>
   <div class="meta">${scheme}${e.cardio?'':' · recupero '+rest}${e.note?' · '+esc(e.note):''}${del}</div>${e.mach?`<div class="mach">${esc(e.mach)}</div>`:''}</div></div>
-  <div class="last">${lastTxt(e)}</div>
+  <div class="last">${lastTxt(e)}</div>${upBox(e,s)}
   ${rows.map((r,i)=>setRow(e,i,r)).join('')}</section>`;
 }
 function chk(k,title,sub,v){return `<label class="chk"><input type="checkbox" data-w="${k}"${v?' checked':''}><span><b>${title}</b>${sub}</span></label>`}
@@ -406,7 +431,7 @@ function train(){
   let h='';
   if(justDone){const st=stats(justDone);h+=`<div class="done-box"><h2>${esc(dayName(justDone))} fatto. Bravo Manuel.</h2>
    <div class="stats"><div><b>${st.min}′</b>durata</div><div><b>${st.sets}</b>serie</div>${st.vol||!st.cmin?`<div><b>${kgf(st.vol)}</b>kg sollevati</div>`:`<div><b>${kgf(st.cmin)}′</b>di cardio</div>`}</div></div>`}
-  h+=dayTabs(s.day,cur&&cur.day);
+  h+=backupBox()+dayTabs(s.day,cur&&cur.day);
   h+=`<div class="edbar"><button data-pa="edit">Modifica scheda</button></div>`;
   if(cur)h+=`<div class="live"><span><b>In corso</b> da ${Math.round((Date.now()-cur.start)/6e4)} min · iniziato ${new Date(cur.start).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</span>
    <button class="ghost" data-act="discard">${confirmDel==='cur'?'Sicuro? Tocca per eliminare':'Elimina seduta'}</button></div>`;
@@ -462,6 +487,32 @@ function editor(){
 }
 
 /* ---------- history ---------- */
+const LB='gym.lastbackup.v1',SB='gym.snooze.v1';let DL=null;
+const getN=k=>{try{return +localStorage.getItem(k)||0}catch(e){return 0}};
+const backupTxt=()=>JSON.stringify({plan:PL,sessions:S,photos:PH,body:BD});
+const newSince=()=>{const l=getN(LB);return doneS().filter(s=>(s.end||s.start)>l).length};
+const say=t=>{const m=$('#bkm');if(m)m.textContent=t};
+async function saveFile(){
+  const name='allenamenti-backup-'+today()+'.json',txt=backupTxt();
+  try{
+    if(window.claude){if(!DL){say('Qui non posso creare il file: usa Copia backup.');return}await DL.save({filename:name,data:txt})}
+    else{const f=new File([txt],name,{type:'application/json'});
+      if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});
+      else{const u=URL.createObjectURL(f),a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4)}}
+    store(LB,Date.now());if(view==='hist')hist();else if(view==='train')train();say('Backup creato.');
+  }catch(e){say('File non salvato: riprova, oppure usa Copia backup.')}
+}
+function backupBox(){
+  if(window.claude||cur||edit)return '';
+  const l=getN(LB),n=newSince();if(n<3||Date.now()-l<7*864e5||Date.now()<getN(SB))return '';
+  return `<div class="live bkbox"><span><b>${n} sedute senza backup.</b> I dati sono solo su questo telefono.</span><span><button class="bkgo" data-act="file">Salva backup</button><button class="ghost" data-act="snooze">Più tardi</button></span></div>`;
+}
+function importTxt(txt){try{let v=JSON.parse(txt),arr=Array.isArray(v)?v:v.sessions;if(!Array.isArray(arr))throw 0;let n=0;
+      for(const x of arr){if(!x||!x.id||!x.day||!x.ex||(cur&&cur.id===x.id))continue;if(!x.end)x.end=x.upd||x.start;const o=S.find(s=>s.id===x.id);if(o)S.splice(S.indexOf(o),1);x.status=x.status==='open'?'done':x.status;persist(x);n++}
+      if(v.plan&&Array.isArray(v.plan.days)&&v.plan.days.length){PL=v.plan;savePlan()}
+      if(Array.isArray(v.body))for(const b of v.body){if(!b||!b.id||!/^\d{4}-\d{2}-\d{2}$/.test(b.date||''))continue;const o=BD.find(z=>z.id===b.id);if(o)BD.splice(BD.indexOf(o),1);b.upd=Date.now();BD.push(b);saveBody(b.id)}
+      if(v.photos&&typeof v.photos==='object')for(const k in v.photos){const p=v.photos[k];if(p&&okImg(p.img)){PH[k]={img:p.img,upd:Date.now()};savePhotos(k)}}
+      head();hist();$('#bkm').textContent=n+' sedute'+(Array.isArray(v.body)?', '+v.body.length+' misure':'')+' importate'+(v.plan?' e scheda aggiornata.':'.')}catch(e){$('#bkm').textContent='Backup non valido.'}}
 const warmTxt=s=>{const w=s.warm||{},l=[w.bike&&'cyclette 30 min',w.calf&&'polpacci alla pressa',w.stretch&&'stretching'].filter(Boolean);return l.length?`<p><b>Riscaldamento e stretching</b>${l.join(' · ')}</p>`:''};
 function hist(){
   const L=doneS();
@@ -472,9 +523,12 @@ function hist(){
       return `<p><b>${esc(e.n)}${e.ss?' + '+esc(e.ss.n):''}</b>${t}${e.bw?' rip.':''}</p>`}).join('');
     return `<details class="hs"><summary><b>${esc(dayName(s))}</b><span class="v">${st.vol?kgf(st.vol)+' kg':st.cmin?kgf(st.cmin)+' min':''}</span><span>${dLabel(s.start)} · ${st.min} min · ${st.sets} serie</span><span></span></summary>
     <div class="body">${warmTxt(s)}${det||'<p>Nessuna serie segnata.</p>'}<button class="ghost" data-del="${esc(s.id)}">${confirmDel===s.id?'Sicuro? Tocca per eliminare':'Elimina'}</button></div></details>`}).join('');
-  h+=`<div class="sec">Backup</div><div class="card"><div class="note" style="margin:0 0 8px">Copia sedute, scheda, foto e misure come testo, o incolla un backup per ripristinarlo (anche per passare i dati tra la versione online e quella installata sull'iPhone).</div>
-   <textarea id="bk" aria-label="Backup" placeholder="Incolla qui un backup…"></textarea>
-   <div class="tools"><button data-act="copy">Copia backup</button><button data-act="import">Importa</button><span class="note" id="bkm"></span></div></div>`;
+  const lb=getN(LB);
+  h+=`<div class="sec">Backup</div><div class="card"><p class="note" style="margin:0 0 10px">${lb?'Ultimo backup: '+dLabel(lb)+'. ':'Nessun backup finora. '}Contiene sedute, scheda, foto e misure.</p>
+   <div class="tools"><button class="bkgo" data-act="file">Salva file</button><button data-act="pick">Ripristina da file</button></div>
+   <p class="note" id="bkm" aria-live="polite"></p>
+   <details><summary class="note">Copia o incolla come testo</summary><textarea id="bk" aria-label="Backup" placeholder="Incolla qui un backup…"></textarea>
+   <div class="tools"><button data-act="copy">Copia backup</button><button data-act="import">Importa</button></div></details></div>`;
   $('#main').innerHTML=h;
 }
 
@@ -559,15 +613,21 @@ const T={end:0,dur:0,iv:null,go:null};let ac=null;
 function audio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){}}
 function beep(){try{if(ac)[0,.25,.5].forEach(o=>{const g=ac.createGain(),os=ac.createOscillator();os.frequency.value=880;g.gain.setValueAtTime(.25,ac.currentTime+o);g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+o+.2);os.connect(g).connect(ac.destination);os.start(ac.currentTime+o);os.stop(ac.currentTime+o+.2)})}catch(e){}
   try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}}
-function startT(sec,label){clearTimeout(T.go);T.dur=sec;T.end=Date.now()+sec*1000;$('#tlt').textContent=label;$('#timer').className='on';clearInterval(T.iv);T.iv=setInterval(drawT,250);drawT()}
+let WL=null,wantOn=false;
+async function keepOn(on){wantOn=on;
+  try{if(on&&!WL&&navigator.wakeLock&&document.visibilityState==='visible'){const l=await navigator.wakeLock.request('screen');if(!wantOn||WL){l.release();return}WL=l;l.addEventListener('release',()=>{if(WL===l)WL=null})}
+    else if(!on&&WL){const l=WL;WL=null;await l.release()}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(wantOn)keepOn(true)});
+function stopT(){clearInterval(T.iv);clearTimeout(T.go);$('#timer').className='';keepOn(false)}
+function startT(sec,label){keepOn(true);clearTimeout(T.go);T.dur=sec;T.end=Date.now()+sec*1000;$('#tlt').textContent=label;$('#timer').className='on';clearInterval(T.iv);T.iv=setInterval(drawT,250);drawT()}
 function drawT(){const left=(T.end-Date.now())/1000;
-  if(left<=0){clearInterval(T.iv);$('#tt').textContent='Vai!';$('#tlt').textContent='Prossima serie';$('#tpb').style.width='100%';$('#timer').className='on go';beep();T.go=setTimeout(()=>$('#timer').className='',5000);return}
+  if(left<=0){clearInterval(T.iv);$('#tt').textContent='Vai!';$('#tlt').textContent='Prossima serie';$('#tpb').style.width='100%';$('#timer').className='on go';beep();T.go=setTimeout(stopT,5000);return}
   $('#tt').textContent=fmtS(Math.ceil(left));$('#tpb').style.width=(100-left/T.dur*100)+'%'}
 
 /* ---------- events ---------- */
 document.querySelector('nav').addEventListener('click',ev=>{const b=ev.target.closest('[data-view]');if(!b)return;view=b.dataset.view;confirmDel=null;if(view!=='train')justDone=null;render();scrollTo(0,0)});
 $('#timer').addEventListener('click',ev=>{const b=ev.target.closest('[data-tm]');if(!b)return;const v=b.dataset.tm;
-  if(v==='x'){clearInterval(T.iv);$('#timer').className='';return}
+  if(v==='x'){stopT();return}
   T.end+=num(v)*1000;T.dur=Math.max(T.dur+num(v),1);if(!$('#timer').classList.contains('go'))drawT()});
 const M=$('#main');
 M.addEventListener('submit',ev=>{if(ev.target.id==='fxc'){ev.preventDefault();const fd=new FormData(ev.target),n=String(fd.get('n')||'').trim().slice(0,40),k=fd.get('k');if(!n)return;
@@ -618,11 +678,14 @@ function planAct(k,x){
 }
 function refreshLive(){const days=M.querySelector('.days');if(!days)return;
   days.querySelectorAll('button').forEach(b=>{b.disabled=b.dataset.day!==cur.day;const sm=b.querySelector('small');if(sm)sm.remove()});
+  const bk=M.querySelector('.bkbox');if(bk)bk.remove();
   if(!M.querySelector('.live'))M.querySelector('.edbar').insertAdjacentHTML('afterend',`<div class="live"><span><b>In corso</b> · iniziato ${new Date(cur.start).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}</span><button class="ghost" data-act="discard">Elimina seduta</button></div>`);
   const note=M.querySelector('#startnote');if(note)note.outerHTML='<button class="big" data-act="finish">Termina allenamento</button>';
   const db=M.querySelector('.done-box');if(db)db.remove();
 }
 M.addEventListener('click',ev=>{
+  const up=ev.target.closest('[data-up]');if(up){const s=cur||preview,e=exList(s).find(z=>z.id===up.dataset.up),u=e&&ups(e).find(z=>z.f===up.dataset.uf);
+    if(u){s.ex[e.id].slice(0,u.rows.length).forEach((r,i)=>{if(!r.d)r[u.f]=kgf(u.rows[i])});if(cur)persist(cur);train()}return}
   const fq=ev.target.closest('[data-fxq]');if(fq){const e=QUICK.find(z=>z.id===fq.dataset.fxq);if(e)addFx(e);return}
   const fd=ev.target.closest('[data-fxdel]');if(fd&&cur){const id=fd.dataset.fxdel;if(confirmDel!=='fx'+id){confirmDel='fx'+id;fd.textContent='Sicuro?';return}
     confirmDel=null;cur.fx=(cur.fx||[]).filter(z=>z.id!==id);delete cur.ex[id];if(cur.meta)delete cur.meta[id];persist(cur);train();return}
@@ -648,15 +711,13 @@ M.addEventListener('click',ev=>{
   const a=ev.target.closest('[data-act]');if(a){const k=a.dataset.act;
     if(k==='finish'){
       if(!stats(cur).sets&&!Object.values(cur.warm||{}).some(Boolean)&&confirmDel!=='fin'){confirmDel='fin';a.textContent='Nessuna serie spuntata: chiudo lo stesso?';return}
-      confirmDel=null;const lastAct=cur.upd||cur.start;cur.status='done';cur.end=Date.now()-lastAct>IDLE?Math.max(lastAct,cur.start):Date.now();persist(cur);justDone=cur;cur=null;preview=null;selDay=nextDay();clearInterval(T.iv);$('#timer').className='';render();scrollTo(0,0)}
-    if(k==='discard'){if(confirmDel!=='cur'){confirmDel='cur';a.textContent='Sicuro? Tocca per eliminare';return}confirmDel=null;remove(cur.id);cur=null;preview=null;render()}
-    if(k==='copy'){const txt=JSON.stringify({plan:PL,sessions:S,photos:PH,body:BD});navigator.clipboard.writeText(txt).then(()=>$('#bkm').textContent='Copiato.',()=>{$('#bk').value=txt;$('#bk').select();$('#bkm').textContent='Selezionato: copialo a mano.'})}
-    if(k==='import'){try{let v=JSON.parse($('#bk').value),arr=Array.isArray(v)?v:v.sessions;if(!Array.isArray(arr))throw 0;let n=0;
-      for(const x of arr){if(!x||!x.id||!x.day||!x.ex||(cur&&cur.id===x.id))continue;if(!x.end)x.end=x.upd||x.start;const o=S.find(s=>s.id===x.id);if(o)S.splice(S.indexOf(o),1);x.status=x.status==='open'?'done':x.status;persist(x);n++}
-      if(v.plan&&Array.isArray(v.plan.days)&&v.plan.days.length){PL=v.plan;savePlan()}
-      if(Array.isArray(v.body))for(const b of v.body){if(!b||!b.id||!/^\d{4}-\d{2}-\d{2}$/.test(b.date||''))continue;const o=BD.find(z=>z.id===b.id);if(o)BD.splice(BD.indexOf(o),1);b.upd=Date.now();BD.push(b);saveBody(b.id)}
-      if(v.photos&&typeof v.photos==='object')for(const k in v.photos){const p=v.photos[k];if(p&&okImg(p.img)){PH[k]={img:p.img,upd:Date.now()};savePhotos(k)}}
-      head();hist();$('#bkm').textContent=n+' sedute'+(Array.isArray(v.body)?', '+v.body.length+' misure':'')+' importate'+(v.plan?' e scheda aggiornata.':'.')}catch(e){$('#bkm').textContent='Testo non valido.'}}
+      confirmDel=null;const lastAct=cur.upd||cur.start;cur.status='done';cur.end=Date.now()-lastAct>IDLE?Math.max(lastAct,cur.start):Date.now();persist(cur);justDone=cur;cur=null;preview=null;selDay=nextDay();stopT();render();scrollTo(0,0)}
+    if(k==='discard'){if(confirmDel!=='cur'){confirmDel='cur';a.textContent='Sicuro? Tocca per eliminare';return}confirmDel=null;remove(cur.id);cur=null;preview=null;stopT();render()}
+    if(k==='copy'){const txt=backupTxt();navigator.clipboard.writeText(txt).then(()=>{store(LB,Date.now());say('Copiato: incollalo in Note.')},()=>{$('#bk').value=txt;$('#bk').select();say('Selezionato: copialo a mano.')})}
+    if(k==='file')saveFile();
+    if(k==='snooze'){store(SB,Date.now()+3*864e5);train()}
+    if(k==='pick')$('#bf2').click();
+    if(k==='import')importTxt($('#bk').value);
     return}
   const del=ev.target.closest('[data-del]');if(del){const id=del.dataset.del;if(confirmDel!==id){confirmDel=id;del.textContent='Sicuro? Tocca per eliminare';return}confirmDel=null;remove(id);render()}
 });
@@ -694,6 +755,9 @@ function kbPos(){if(document.body.classList.contains('kb')&&VV)TM.style.transfor
 document.addEventListener('focusin',ev=>{if(isTxt(ev.target)){document.body.classList.add('kb');kbPos()}});
 document.addEventListener('focusout',()=>setTimeout(()=>{if(!isTxt(document.activeElement)){document.body.classList.remove('kb');kbPos()}},60));
 if(VV){VV.addEventListener('resize',kbPos);VV.addEventListener('scroll',kbPos)}
+
+$('#bf2').addEventListener('change',async ev=>{const f=ev.target.files&&ev.target.files[0];ev.target.value='';if(f)try{importTxt(await f.text())}catch(e){say('Backup non valido.')}});
+if(window.claude&&claude.use)claude.use('downloads').then(d=>{DL=d}).catch(()=>{});
 
 /* ---------- boot ---------- */
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}
