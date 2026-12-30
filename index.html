@@ -236,6 +236,8 @@ const restOf=e=>{const p=String(e.rest||'1:00').split(/[\/–-]/).map(secs);retu
 const pDate=s=>{const[y,m,d]=String(s||'').split('-').map(Number);return y?new Date(y,m-1,d):null};
 const uid=()=>'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
 
+let full=false;
+function store(k,v){try{localStorage.setItem(k,JSON.stringify(v));if(full){full=false;setSync(syncK)}}catch(e){full=true;setSync(syncK)}}
 let S=[],PL=null;
 try{S=JSON.parse(localStorage.getItem(LK)||'[]')}catch(e){S=[]}
 try{PL=JSON.parse(localStorage.getItem(PK)||'null')}catch(e){PL=null}
@@ -301,38 +303,48 @@ function kind(n){n=String(n||'').toLowerCase();
 const okImg=v=>typeof v==='string'&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 function thumb(id,name){const p=PH[id];
   return `<button class="th" data-ph="${esc(id)}" data-pn="${esc(name)}" aria-label="${p&&okImg(p.img)?'Foto di ':'Aggiungi una foto per '}${esc(name)}">${p&&okImg(p.img)?`<img src="${p.img}" alt="">`:ICON[kind(name)]+'<span>+ foto</span>'}</button>`}
-function savePhotos(id){try{localStorage.setItem(HK,JSON.stringify(PH))}catch(e){}q.add('ph:'+id);clearTimeout(qt);qt=setTimeout(flush,700)}
+function savePhotos(id){store(HK,PH);enq('ph:'+id);clearTimeout(qt);qt=setTimeout(flush,700)}
 const BF=[{k:'peso',n:'Peso',u:'kg',g:0},{k:'grasso',n:'Massa grassa',u:'%',g:0},{k:'muscolo',n:'Massa muscolare',u:'kg',g:0},{k:'acqua',n:'Acqua corporea',u:'%',g:0},
  {k:'vita',n:'Vita',u:'cm',g:1},{k:'fianchi',n:'Fianchi',u:'cm',g:1},{k:'petto',n:'Petto',u:'cm',g:1},{k:'braccio',n:'Braccio',u:'cm',g:1},{k:'coscia',n:'Coscia',u:'cm',g:1}];
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const bSorted=()=>BD.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.upd||0)-(b.upd||0));
-function saveBody(id){try{localStorage.setItem(BK,JSON.stringify(BD))}catch(e){}q.add('b:'+id);clearTimeout(qt);qt=setTimeout(flush,700)}
+function saveBody(id){store(BK,BD);enq('b:'+id);clearTimeout(qt);qt=setTimeout(flush,700)}
 /* ---------- storage ---------- */
-let q=new Set(),qt=null,busy=Promise.resolve();
-function saveLocal(){try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}}
-function persist(s){s.upd=Date.now();if(!S.includes(s))S.push(s);saveLocal();q.add(s.id);clearTimeout(qt);qt=setTimeout(flush,700)}
+// The queue of what is still to be sent is kept, so it survives a closed page.
+const QK='gym.queue.v1';let q=new Set(),qt=null,flying=null,hadQ=false;
+try{const v=localStorage.getItem(QK);hadQ=v!==null;q=new Set(JSON.parse(v||'[]'))}catch(e){}
+const saveQ=()=>{if(window.claude)store(QK,[...new Set([...q,...(flying?[flying]:[])])])};
+const enq=id=>{q.add(id);saveQ()};
+function saveLocal(){store(LK,S)}
+function persist(s){s.upd=Date.now();if(!S.includes(s))S.push(s);saveLocal();enq(s.id);clearTimeout(qt);qt=setTimeout(flush,700)}
 let pt=null;
-function savePlan(){PL.upd=Date.now();try{localStorage.setItem(PK,JSON.stringify(PL))}catch(e){}q.add('plan');clearTimeout(pt);pt=setTimeout(flush,900);head()}
-function flush(){
-  if(!DB||!P)return;
-  const ids=[...q];q.clear();
-  for(const id of ids){
-    let data;
-    if(id.startsWith('b:')){const k=id.slice(2),b=BD.find(x=>x.id===k);
-      if(!b){busy=busy.then(()=>DB.doc(P+'/b_'+k).delete()).catch(()=>{});continue}
-      data=Object.assign(clone(b),{id:'b_'+k,bid:k,kind:'body'})}
-    else if(id.startsWith('ph:')){const k=id.slice(3),p=PH[k];
-      if(!p||!p.img){busy=busy.then(()=>DB.doc(P+'/ph_'+k).delete()).catch(()=>{});continue}
-      data={id:'ph_'+k,kind:'photo',ex:k,img:p.img,upd:p.upd}}
-    else if(id==='plan')data={id:'plan',kind:'plan',plan:clone(PL),upd:PL.upd};
-    else{const s=S.find(x=>x.id===id);if(!s)continue;data=clone(s)}
-    busy=busy.then(()=>DB.doc(P+'/'+data.id).set(data)).then(()=>setSync('ok')).catch(()=>{q.add(id);setSync('err')});
-  }
+function savePlan(){PL.upd=Date.now();store(PK,PL);enq('plan');clearTimeout(pt);pt=setTimeout(flush,900);head()}
+function docOf(id){
+  if(id.startsWith('b:')){const k=id.slice(2),b=BD.find(x=>x.id===k);return b&&['b_'+k,Object.assign(clone(b),{id:'b_'+k,bid:k,kind:'body'})]}
+  if(id.startsWith('ph:')){const k=id.slice(3),p=PH[k];return p&&p.img&&['ph_'+k,{id:'ph_'+k,kind:'photo',ex:k,img:p.img,upd:p.upd}]}
+  if(id==='plan')return ['plan',{id:'plan',kind:'plan',plan:clone(PL),upd:PL.upd}];
+  const s=S.find(x=>x.id===id);return s&&[id,clone(s)];
 }
+async function flush(){
+  if(!DB||!P||flying)return;
+  let bad=false;
+  for(const id of [...q]){
+    flying=id;q.delete(id);
+    try{if(id.startsWith('del:'))await DB.doc(P+'/'+id.slice(4)).delete();
+      else{const d=docOf(id);if(d)await DB.doc(P+'/'+d[0]).set(d[1])}}
+    catch(e){q.add(id);bad=true}
+    flying=null;saveQ();
+  }
+  setSync(bad?'err':'ok');
+  if(q.size&&!bad)flush();
+}
+const drop=(id,doc)=>{q.delete(id);enq('del:'+doc);clearTimeout(qt);qt=setTimeout(flush,700)};
 setInterval(()=>{if(q.size)flush()},20000);
 addEventListener('online',()=>{if(q.size)flush()});
-function remove(id){S=S.filter(s=>s.id!==id);saveLocal();if(DB&&P)busy=busy.then(()=>DB.doc(P+'/'+id).delete()).catch(()=>setSync('err'))}
-function setSync(k){const el=$('#sync');el.className='sync '+(k==='ok'?'ok':k==='err'?'err':'');
+function remove(id){S=S.filter(s=>s.id!==id);saveLocal();drop(id,id)}
+let syncK='';
+function setSync(k){syncK=k;const el=$('#sync');el.className='sync '+(full?'err':k==='ok'?'ok':k==='err'?'err':'');
+  if(full){el.lastChild.textContent='Memoria piena: non salvo più. Fai un backup e togli qualche foto';return}
   el.lastChild.textContent={ok:'Sincronizzato',err:'Offline — salvato qui, sincronizzo dopo',local:'Salvato su questo dispositivo',off:'Offline — salvato qui'}[k]||'Caricamento…'}
 
 /* ---------- header ---------- */
@@ -345,11 +357,12 @@ function head(){
   const inPer=doneS().filter(s=>s.start>=st.getTime()&&s.start<en.getTime()+864e5);
   const pw=Array(tot).fill(0);inPer.forEach(s=>{const i=Math.floor((s.start-st)/6048e5);if(i>=0&&i<tot)pw[i]++});
   $('#wk').innerHTML=pw.map((c,i)=>`<span class="${c?'c':i<w?'p':''}" title="Settimana ${i+1}: ${c} sedute"></span>`).join('');
-  $('#wkl').textContent=now<st?'La scheda parte il '+f(st):now>en?'Scheda scaduta: aggiornala da Modifica scheda':'Settimana '+w+' di '+tot;
+  $('#wkl').textContent=now<st?'La scheda parte il '+f(st):now>=en.getTime()+864e5?'Scheda scaduta: aggiornala da Modifica scheda':'Settimana '+w+' di '+tot;
   $('#wkr').textContent=inPer.length+(inPer.length===1?' seduta':' sedute');
 }
 
 /* ---------- train view ---------- */
+const IDLE=90*6e4; // an open session left alone this long ends at its last entry
 const TICK='<svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function fld(e,i,f,v,unit,ph){return `<div class="fld"><input inputmode="${unit==='kg'||unit==='km'?'decimal':'numeric'}" aria-label="${esc(unit)} serie ${i+1}" data-e="${esc(e)}" data-i="${i}" data-f="${f}" value="${esc(v)}" placeholder="${esc(ph)}"><em>${unit}</em></div>`}
 function lastTxt(e){
@@ -449,6 +462,7 @@ function editor(){
 }
 
 /* ---------- history ---------- */
+const warmTxt=s=>{const w=s.warm||{},l=[w.bike&&'cyclette 30 min',w.calf&&'polpacci alla pressa',w.stretch&&'stretching'].filter(Boolean);return l.length?`<p><b>Riscaldamento e stretching</b>${l.join(' · ')}</p>`:''};
 function hist(){
   const L=doneS();
   let h=L.length?'':`<div class="empty">Nessun allenamento ancora.<br>Il primo che termini compare qui.</div>`;
@@ -457,7 +471,7 @@ function hist(){
       const t=rows.map(r=>e.cardio?esc(r.min||'?')+' min'+(r.km?' · '+esc(r.km)+' km':''):e.bw?esc(r.r):esc(r.kg)+'×'+esc(r.r)+(e.ss?' + '+esc(r.kg2)+'×'+esc(r.r2):'')).join(' · ');
       return `<p><b>${esc(e.n)}${e.ss?' + '+esc(e.ss.n):''}</b>${t}${e.bw?' rip.':''}</p>`}).join('');
     return `<details class="hs"><summary><b>${esc(dayName(s))}</b><span class="v">${st.vol?kgf(st.vol)+' kg':st.cmin?kgf(st.cmin)+' min':''}</span><span>${dLabel(s.start)} · ${st.min} min · ${st.sets} serie</span><span></span></summary>
-    <div class="body">${det||'<p>Nessuna serie segnata.</p>'}<button class="ghost" data-del="${esc(s.id)}">${confirmDel===s.id?'Sicuro? Tocca per eliminare':'Elimina'}</button></div></details>`}).join('');
+    <div class="body">${warmTxt(s)}${det||'<p>Nessuna serie segnata.</p>'}<button class="ghost" data-del="${esc(s.id)}">${confirmDel===s.id?'Sicuro? Tocca per eliminare':'Elimina'}</button></div></details>`}).join('');
   h+=`<div class="sec">Backup</div><div class="card"><div class="note" style="margin:0 0 8px">Copia sedute, scheda, foto e misure come testo, o incolla un backup per ripristinarlo (anche per passare i dati tra la versione online e quella installata sull'iPhone).</div>
    <textarea id="bk" aria-label="Backup" placeholder="Incolla qui un backup…"></textarea>
    <div class="tools"><button data-act="copy">Copia backup</button><button data-act="import">Importa</button><span class="note" id="bkm"></span></div></div>`;
@@ -615,7 +629,7 @@ M.addEventListener('click',ev=>{
   const bb=ev.target.closest('[data-b]');if(bb){const k=bb.dataset.b,id=bb.dataset.id;
     if(k==='cancel'){bEdit=null;body();return}
     if(k==='edit'){bEdit=id;confirmDel=null;body();$('#bf').scrollIntoView({block:'start'});return}
-    if(k==='del'){if(confirmDel!=='b'+id){confirmDel='b'+id;bb.textContent='Sicuro?';return}confirmDel=null;BD=BD.filter(z=>z.id!==id);saveBody(id);if(bEdit===id)bEdit=null;body();return}}
+    if(k==='del'){if(confirmDel!=='b'+id){confirmDel='b'+id;bb.textContent='Sicuro?';return}confirmDel=null;BD=BD.filter(z=>z.id!==id);store(BK,BD);drop('b:'+id,'b_'+id);if(bEdit===id)bEdit=null;body();return}}
   const th=ev.target.closest('[data-ph]');if(th){phId=th.dataset.ph;phName=th.dataset.pn;if(PH[phId]&&okImg(PH[phId].img))openOv();else $('#fi').click();return}
   const pa=ev.target.closest('[data-pa]');if(pa){planAct(pa.dataset.pa,pa.dataset.x);return}
   const tk=ev.target.closest('[data-tick]');
@@ -632,11 +646,13 @@ M.addEventListener('click',ev=>{
     if(fresh)refreshLive();return}
   const dy=ev.target.closest('[data-day]');if(dy&&(edit||!cur)){selDay=dy.dataset.day;justDone=null;confirmDel=null;train();return}
   const a=ev.target.closest('[data-act]');if(a){const k=a.dataset.act;
-    if(k==='finish'){cur.status='done';cur.end=Date.now();persist(cur);justDone=cur;cur=null;preview=null;selDay=nextDay();clearInterval(T.iv);$('#timer').className='';render();scrollTo(0,0)}
+    if(k==='finish'){
+      if(!stats(cur).sets&&!Object.values(cur.warm||{}).some(Boolean)&&confirmDel!=='fin'){confirmDel='fin';a.textContent='Nessuna serie spuntata: chiudo lo stesso?';return}
+      confirmDel=null;const lastAct=cur.upd||cur.start;cur.status='done';cur.end=Date.now()-lastAct>IDLE?Math.max(lastAct,cur.start):Date.now();persist(cur);justDone=cur;cur=null;preview=null;selDay=nextDay();clearInterval(T.iv);$('#timer').className='';render();scrollTo(0,0)}
     if(k==='discard'){if(confirmDel!=='cur'){confirmDel='cur';a.textContent='Sicuro? Tocca per eliminare';return}confirmDel=null;remove(cur.id);cur=null;preview=null;render()}
     if(k==='copy'){const txt=JSON.stringify({plan:PL,sessions:S,photos:PH,body:BD});navigator.clipboard.writeText(txt).then(()=>$('#bkm').textContent='Copiato.',()=>{$('#bk').value=txt;$('#bk').select();$('#bkm').textContent='Selezionato: copialo a mano.'})}
     if(k==='import'){try{let v=JSON.parse($('#bk').value),arr=Array.isArray(v)?v:v.sessions;if(!Array.isArray(arr))throw 0;let n=0;
-      for(const x of arr){if(!x||!x.id||!x.day||!x.ex)continue;const o=S.find(s=>s.id===x.id);if(o)S.splice(S.indexOf(o),1);x.status=x.status==='open'?'done':x.status;persist(x);n++}
+      for(const x of arr){if(!x||!x.id||!x.day||!x.ex||(cur&&cur.id===x.id))continue;if(!x.end)x.end=x.upd||x.start;const o=S.find(s=>s.id===x.id);if(o)S.splice(S.indexOf(o),1);x.status=x.status==='open'?'done':x.status;persist(x);n++}
       if(v.plan&&Array.isArray(v.plan.days)&&v.plan.days.length){PL=v.plan;savePlan()}
       if(Array.isArray(v.body))for(const b of v.body){if(!b||!b.id||!/^\d{4}-\d{2}-\d{2}$/.test(b.date||''))continue;const o=BD.find(z=>z.id===b.id);if(o)BD.splice(BD.indexOf(o),1);b.upd=Date.now();BD.push(b);saveBody(b.id)}
       if(v.photos&&typeof v.photos==='object')for(const k in v.photos){const p=v.photos[k];if(p&&okImg(p.img)){PH[k]={img:p.img,upd:Date.now()};savePhotos(k)}}
@@ -655,7 +671,7 @@ $('#ov').addEventListener('click',ev=>{const b=ev.target.closest('[data-ov]');
   const k=b.dataset.ov;
   if(k==='x')closeOv();
   if(k==='chg'){closeOv();$('#fi').click()}
-  if(k==='del'){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Sicuro?';return}PH[phId]={img:'',upd:Date.now()};savePhotos(phId);delete PH[phId];try{localStorage.setItem(HK,JSON.stringify(PH))}catch(e){}b.dataset.c='';b.textContent='Rimuovi';closeOv();rerender()}
+  if(k==='del'){if(b.dataset.c!=='1'){b.dataset.c='1';b.textContent='Sicuro?';return}delete PH[phId];store(HK,PH);drop('ph:'+phId,'ph_'+phId);b.dataset.c='';b.textContent='Rimuovi';closeOv();rerender()}
 });
 addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!$('#ov').hidden)closeOv()});
 $('#fi').addEventListener('change',async ev=>{
@@ -680,6 +696,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(!isTxt(document.acti
 if(VV){VV.addEventListener('resize',kbPos);VV.addEventListener('scroll',kbPos)}
 
 /* ---------- boot ---------- */
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(e){}
 cur=S.find(s=>s.status==='open')||null;selDay=cur?cur.day:nextDay();render();
 setInterval(()=>{if(view==='train'&&cur&&!edit){const l=M.querySelector('.live span');if(l)l.innerHTML=`<b>In corso</b> da ${Math.round((Date.now()-cur.start)/6e4)} min · iniziato ${new Date(cur.start).toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}`}},30000);
 (async()=>{
@@ -690,14 +707,18 @@ setInterval(()=>{if(view==='train'&&cur&&!edit){const l=M.querySelector('.live s
     if(!db||!u){clearTimeout(to);setSync('local');return}
     const id=await u.id();P='data/users/'+id;
     const snap=await db.collection(P).get();clearTimeout(to);
-    for(const d of snap.docs){const x=d.data();if(!x||!x.id)continue;
+    const remote=new Set();
+    for(const d of snap.docs){const x=d.data();if(!x||!x.id)continue;remote.add(x.id);if(q.has('del:'+x.id))continue;
       if(x.kind==='body'){const k=x.bid;if(!k||!/^\d{4}-\d{2}-\d{2}$/.test(x.date||''))continue;const l=BD.find(z=>z.id===k);
         if(!l||(x.upd||0)>(l.upd||0)){const c=clone(x);delete c.kind;delete c.bid;c.id=k;if(l)BD.splice(BD.indexOf(l),1,c);else BD.push(c)}
-        try{localStorage.setItem(BK,JSON.stringify(BD))}catch(e){}continue}
-      if(x.kind==='photo'){if(x.ex&&okImg(x.img)&&(x.upd||0)>((PH[x.ex]||{}).upd||0)){PH[x.ex]={img:x.img,upd:x.upd};try{localStorage.setItem(HK,JSON.stringify(PH))}catch(e){}}continue}
-      if(x.kind==='plan'){if(x.plan&&Array.isArray(x.plan.days)&&x.plan.days.length&&(x.upd||0)>(PL.upd||0)){PL=clone(x.plan);PL.upd=x.upd;try{localStorage.setItem(PK,JSON.stringify(PL))}catch(e){}}continue}
+        store(BK,BD);continue}
+      if(x.kind==='photo'){if(x.ex&&okImg(x.img)&&(x.upd||0)>((PH[x.ex]||{}).upd||0)){PH[x.ex]={img:x.img,upd:x.upd};store(HK,PH)}continue}
+      if(x.kind==='plan'){if(x.plan&&Array.isArray(x.plan.days)&&x.plan.days.length&&(x.upd||0)>(PL.upd||0)){PL=clone(x.plan);PL.upd=x.upd;store(PK,PL)}continue}
       if(!x.day)continue;const l=S.find(s=>s.id===x.id);
       if(!l||(x.upd||0)>(l.upd||0)){const c=clone(x);if(l)S.splice(S.indexOf(l),1,c);else S.push(c)}}
+    if(!hadQ&&!(snap.metadata&&snap.metadata.fromCache)){
+      S.forEach(s=>{if(!remote.has(s.id))q.add(s.id)});BD.forEach(b=>{if(!remote.has('b_'+b.id))q.add('b:'+b.id)});
+      Object.keys(PH).forEach(k=>{if(!remote.has('ph_'+k))q.add('ph:'+k)});if(PL.upd&&!remote.has('plan'))q.add('plan');saveQ()}
     saveLocal();DB=db;setSync('ok');
     const ae=document.activeElement;
     if(!(ae&&M.contains(ae)&&ae.tagName==='INPUT')){cur=S.find(s=>s.status==='open')||null;preview=null;if(cur)selDay=cur.day;else if(!edit)selDay=nextDay();render()}
