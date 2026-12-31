@@ -96,6 +96,7 @@ main.wrap{padding-top:18px}
 .chk{display:flex;gap:12px;align-items:flex-start;padding:8px 0;cursor:pointer}
 .chk input{width:24px;height:24px;min-height:0;margin:2px 0 0;accent-color:var(--acc);flex:none}
 .chk span b{display:block}
+.bk{margin:2px 0 10px 36px}
 .chk span{font-size:14px;color:var(--mut)}.chk span b{color:var(--ink);font-size:16px}
 .sec{font:700 15px Inter,sans-serif;color:var(--mut);margin:20px 0 8px}
 .big{width:100%;background:var(--acc);color:#fff;font-weight:600;font-size:17px;min-height:54px;margin-top:8px}
@@ -273,6 +274,11 @@ function nextDay(){
   const l=doneS().find(s=>order.includes(s.day));if(!l)return order[0];
   return order[(order.indexOf(l.day)+1)%order.length];
 }
+// Bike rows of a session: the warm-up one and any from a free workout.
+const BIKE='c_cyclette';
+const bikeRows=s=>{const w=s.warm||{};return [...(w.bike&&num(w.bikeMin)?[{min:w.bikeMin,km:w.bikeKm||'',d:true}]:[]),...((s.ex[BIKE]||[]).filter(r=>r.d&&num(r.min)))]};
+const cardioTxt=r=>esc(r.min||'?')+' min'+(num(r.km)?' · '+esc(r.km)+' km':'');
+const lastBike=()=>{for(const s of doneS()){const rows=bikeRows(s);if(rows.length)return `Ultima volta (${dLabel(s.start)}): <b>${rows.map(cardioTxt).join(' + ')}</b>`}return ''};
 function lastFor(id,key){for(const s of doneS()){const rows=s.ex[id];if(rows&&rows.some(r=>r.d&&num(r[key])))return {s,rows}}return null}
 function lastSS(ssid){for(const s of doneS())for(const k in s.ex){const m=exMeta(s,k);if(m&&m.ss&&m.ss.id===ssid&&s.ex[k].some(r=>r.d&&num(r.kg2)))return s.ex[k]}return null}
 function rowsFor(e){
@@ -388,6 +394,7 @@ const IDLE=90*6e4; // an open session left alone this long ends at its last entr
 const TICK='<svg viewBox="0 0 24 24" fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 function fld(e,i,f,v,unit,ph){return `<div class="fld"><input inputmode="${unit==='kg'||unit==='km'?'decimal':'numeric'}" aria-label="${esc(unit)} serie ${i+1}" data-e="${esc(e)}" data-i="${i}" data-f="${f}" value="${esc(v)}" placeholder="${esc(ph)}"><em>${unit}</em></div>`}
 function lastTxt(e){
+  if(e.id===BIKE&&lastBike())return lastBike();
   if(e.cardio){const L=lastFor(e.id,'min');return L?`Ultima volta (${dLabel(L.s.start)}): <b>${L.rows.filter(r=>r.d).map(r=>esc(r.min)+' min'+(r.km?' · '+esc(r.km)+' km':'')).join(' · ')}</b>`:'Segna i minuti, e i km se li hai'}
   if(e.bw){const L=lastFor(e.id,'r');return L?`Ultima volta (${dLabel(L.s.start)}): <b>${L.rows.filter(r=>r.d).map(r=>esc(r.r)).join(' · ')} rip.</b>`:'Prima volta: segna quante ne fai'}
   const L=lastFor(e.id,'kg');if(!L)return 'Prima volta: scegli un peso con cui chiudi le ripetizioni pulite';
@@ -434,8 +441,10 @@ function exCard(e,s){
   <div class="last">${lastTxt(e)}</div>${upBox(e,s)}<div id="p-${esc(e.id)}" aria-live="polite">${recBox(e,s)}</div>
   ${rows.map((r,i)=>setRow(e,i,r)).join('')}</section>`;
 }
+const wfld=(k,v,u,l)=>`<div class="fld"><input inputmode="decimal" aria-label="${l}" data-wf="${k}" value="${esc(v||'')}"><em>${u}</em></div>`;
 function chk(k,title,sub,v){return `<label class="chk"><input type="checkbox" data-w="${k}"${v?' checked':''}><span><b>${title}</b>${sub}</span></label>`}
 function stats(s){let sets=0,vol=0,cmin=0;for(const k in s.ex)for(const r of s.ex[k])if(r.d){sets++;vol+=num(r.kg)*num(r.r)+num(r.kg2)*num(r.r2);cmin+=num(r.min)}
+  if(s.warm&&s.warm.bike)cmin+=num(s.warm.bikeMin);
   return {sets,vol,cmin,min:Math.round(((s.end||Date.now())-s.start)/6e4)}}
 function dayTabs(active,lockTo){const nd=nextDay();
   return `<div class="days">${PL.days.map(d=>`<button data-day="${esc(d.k)}" aria-pressed="${active===d.k}"${lockTo&&lockTo!==d.k?' disabled':''}>${esc(d.n)}${!lockTo&&!edit&&d.k===nd?'<small>prossimo</small>':''}</button>`).join('')}${edit?'':`<button data-day="${FREE}" class="free" aria-pressed="${active===FREE}"${lockTo&&lockTo!==FREE?' disabled':''}>Libero</button>`}</div>`}
@@ -453,7 +462,7 @@ function train(){
   if(cur)h+=`<div class="live"><span>${liveTxt()}</span>
    <button class="ghost" data-act="discard">${confirmDel==='cur'?'Sicuro? Tocca per eliminare':'Elimina seduta'}</button></div>`;
   h+=lastNote(s);
-  if(!free)h+=`<div class="sec">Riscaldamento</div><div class="card">${chk('bike','Cyclette 30 minuti o più','Come da indicazione medica',s.warm.bike)}${chk('calf','Polpacci alla pressa 2×15','3 s di discesa, 1 s di allungamento, spinta controllata · recupero 1:00',s.warm.calf)}</div>`;
+  if(!free)h+=`<div class="sec">Riscaldamento</div><div class="card">${chk('bike','Cyclette 30 minuti o più','Come da indicazione medica',s.warm.bike)}<div class="bk"><div class="pair">${wfld('bikeMin',s.warm.bikeMin,'min','Minuti di cyclette')}${wfld('bikeKm',s.warm.bikeKm,'km','Chilometri di cyclette')}</div>${lastBike()?`<div class="last" style="margin:6px 0 0">${lastBike()}</div>`:''}</div>${chk('calf','Polpacci alla pressa 2×15','3 s di discesa, 1 s di allungamento, spinta controllata · recupero 1:00',s.warm.calf)}</div>`;
   if(free){h+=`<div class="sec">Cosa fai oggi</div>`+d.ex.map(e=>exCard(e,s)).join('')+fxAdder(s)}
   else h+=`<div class="sec">Esercizi</div>`+(d.ex.length?d.ex.map(e=>exCard(e,s)).join(''):`<p class="empty">Nessun esercizio in questo giorno. Aggiungili da Modifica scheda.</p>`);
   h+=`<div class="sec">Fine allenamento</div><div class="card">${chk('stretch','Stretching','1–2 esercizi per ogni muscolo allenato, 15–20 s ciascuno',s.warm.stretch)}</div>`;
@@ -557,7 +566,7 @@ function importTxt(txt){try{let v=JSON.parse(txt),arr=Array.isArray(v)?v:v.sessi
       if(Array.isArray(v.body))for(const b of v.body){if(!b||!b.id||!/^\d{4}-\d{2}-\d{2}$/.test(b.date||''))continue;const o=BD.find(z=>z.id===b.id);if(o)BD.splice(BD.indexOf(o),1);b.upd=Date.now();BD.push(b);saveBody(b.id)}
       if(v.photos&&typeof v.photos==='object')for(const k in v.photos){const p=v.photos[k];if(p&&okImg(p.img)){PH[k]={img:p.img,upd:Date.now()};savePhotos(k)}}
       head();hist();$('#bkm').textContent=n+' sedute'+(Array.isArray(v.body)?', '+v.body.length+' misure':'')+' importate'+(v.plan?' e scheda aggiornata.':'.')}catch(e){$('#bkm').textContent='Backup non valido.'}}
-const warmTxt=s=>{const w=s.warm||{},l=[w.bike&&'cyclette 30 min',w.calf&&'polpacci alla pressa',w.stretch&&'stretching'].filter(Boolean);return l.length?`<p><b>Riscaldamento e stretching</b>${l.join(' · ')}</p>`:''};
+const warmTxt=s=>{const w=s.warm||{},l=[w.bike&&'cyclette'+(num(w.bikeMin)||num(w.bikeKm)?' '+[num(w.bikeMin)&&esc(w.bikeMin)+' min',num(w.bikeKm)&&esc(w.bikeKm)+' km'].filter(Boolean).join(', '):''),w.calf&&'polpacci alla pressa',w.stretch&&'stretching'].filter(Boolean);return l.length?`<p><b>Riscaldamento e stretching</b>${l.join(' · ')}</p>`:''};
 function hist(){
   const L=doneS();
   let h=L.length?'':`<div class="empty">Nessun allenamento ancora.<br>Il primo che termini compare qui.</div>`;
@@ -583,14 +592,15 @@ function prog(){
   const opts=[],seen=new Set(),addO=o=>{if(!seen.has(o.id)){seen.add(o.id);opts.push(o)}};
   const addE=e=>{addO({id:e.id,n:e.n,bw:e.bw,cardio:e.cardio});if(e.ss)addO({id:e.ss.id,n:e.ss.n,of:e.id})};
   PL.days.forEach(d=>d.ex.forEach(addE));
+  if(doneS().some(s=>bikeRows(s).length))addO({id:BIKE,n:'Cyclette',cardio:1});
   for(const s of doneS())for(const id in s.ex){const e=exMeta(s,id);if(e)addE(Object.assign({id},e))}
   if(!opts.length){$('#main').innerHTML='<p class="empty">Nessun esercizio.</p>';return}
   const o=opts.find(x=>x.id===progEx)||opts[0],pts=[];
   for(const s of doneS().slice().reverse()){
     let rows=null;
-    if(o.of){for(const k in s.ex){const m=exMeta(s,k);if(m&&m.ss&&m.ss.id===o.id){rows=s.ex[k];break}}}else rows=s.ex[o.id];
+    if(o.of){for(const k in s.ex){const m=exMeta(s,k);if(m&&m.ss&&m.ss.id===o.id){rows=s.ex[k];break}}}else rows=o.id===BIKE?bikeRows(s):s.ex[o.id];
     if(!rows)continue;let best=null;
-    for(const r of rows){if(!r.d)continue;const kg=num(o.of?r.kg2:r.kg),rp=num(o.cardio?r.min:o.of?r.r2:r.r),v=o.bw||o.cardio?rp:kg;if(!best||v>best.v)best={v,kg,rp}}
+    for(const r of rows){if(!r.d)continue;const kg=num(o.of?r.kg2:r.kg),rp=num(o.cardio?r.min:o.of?r.r2:r.r),v=o.bw||o.cardio?rp:kg;if(!best||v>best.v)best={v,kg,rp,km:num(r.km)}}
     if(best)pts.push({t:s.start,...best});
   }
   const max=Math.max(1,...pts.map(p=>p.v));
@@ -598,10 +608,11 @@ function prog(){
   if(pts.length){const a=pts[0].v,b=pts[pts.length-1].v,d=b-a;
     const u=o.cardio?' min':o.bw?' rip.':' kg';
     h+=`<p class="trend">${kgf(b)+u} <small>${pts.length>1?(d>0?'+':'')+kgf(d)+u+' dalla prima seduta':'una sola seduta finora'}</small></p>`;
+    if(o.cardio){const p=pts[pts.length-1];if(p.km&&p.rp)h+=`<p class="meta">Ultima: <b>${kgf(p.km)} km</b> · media ${kgf(p.km/p.rp*60)} km/h</p>`}
     if(!o.cardio){const t=pts.reduce((m,p)=>p.v>m.v?p:m);h+=`<p class="meta">Record: <b>${kgf(t.v)+u}</b> · ${dLabel(t.t)}</p>`}
-    h+=pts.slice().reverse().map(p=>`<div class="pr-row"><span>${new Date(p.t).toLocaleDateString('it-IT',{day:'numeric',month:'short'})}</span><div class="bar"><i style="width:${Math.max(4,p.v/max*100)}%"></i></div><span class="k">${o.cardio?kgf(p.rp)+' min':o.bw?kgf(p.rp)+' rip.':kgf(p.kg)+' kg×'+kgf(p.rp)}</span></div>`).join('');
+    h+=pts.slice().reverse().map(p=>`<div class="pr-row"><span>${new Date(p.t).toLocaleDateString('it-IT',{day:'numeric',month:'short'})}</span><div class="bar"><i style="width:${Math.max(4,p.v/max*100)}%"></i></div><span class="k">${o.cardio?kgf(p.rp)+' min'+(p.km?`<br>${kgf(p.km)} km`:''):o.bw?kgf(p.rp)+' rip.':kgf(p.kg)+' kg×'+kgf(p.rp)}</span></div>`).join('');
   }else h+=`<p class="empty" style="padding:24px 0 8px">Ancora nessun dato per questo esercizio.</p>`;
-  h+=`</div><p class="note">Per ogni seduta conta la serie più pesante. Il trainer consiglia una BIA ogni 1–2 mesi per misurare i progressi.</p>`;
+  h+=`</div><p class="note">${o.cardio?'Per ogni seduta conta il tratto più lungo.':'Per ogni seduta conta la serie più pesante.'} Il trainer consiglia una BIA ogni 1–2 mesi per misurare i progressi.</p>`;
   $('#main').innerHTML=h;
 }
 
@@ -688,6 +699,7 @@ M.addEventListener('submit',ev=>{if(ev.target.id==='fxc'){ev.preventDefault();co
 M.addEventListener('input',ev=>{const t=ev.target;
   if(t.dataset.f){const fresh=activate();cur.ex[t.dataset.e][+t.dataset.i][t.dataset.f]=t.value.trim();persist(cur);if(fresh)refreshLive();
     const pb=document.getElementById('p-'+t.dataset.e),e=exList(cur).find(z=>z.id===t.dataset.e);if(pb&&e)pb.innerHTML=recBox(e,cur)}
+  if(t.dataset.wf){const fresh=activate();cur.warm[t.dataset.wf]=t.value.trim();if(num(t.value)&&!cur.warm.bike){cur.warm.bike=true;const c=M.querySelector('[data-w=bike]');if(c)c.checked=true}persist(cur);if(fresh)refreshLive()}
   if(t.id==='sn'){const fresh=activate();cur.note=t.value.slice(0,1000);persist(cur);if(fresh)refreshLive()}
 });
 M.addEventListener('change',ev=>{const t=ev.target;
